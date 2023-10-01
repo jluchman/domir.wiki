@@ -1,9 +1,116 @@
 ---
 title: Features
 output: github_document
+references: wiki-domir.bib
 ---
+```{r r-env, echo=FALSE, include=FALSE}
+#library(domir)
+devtools::load_all(path = "/home/josephluchman/R/gitteR/domir")
+```
 
-To be populated...
+By default, `domir()` will use all the names parsed from the `formula` or `formula_list` as separate 'value generating names'. This means that each name in the list is ascribed its own component of the returned value and this value will be adjusted for the overlap the name has with other names. In practice when applied to a predictive model, this means that an independent variable (i.e., value generating name) is ascribed a component of the fit metric associated with the final model and that the value ascribed the independent variable is adjusted for covariance with other independent variables in the model.
+
+The default method associated with `domir()` is illustrated in the linear model-based dominance analysis below. This analysis compares the sale price of two indexes of house size (*First_Flr_SF* and  *Second_Flr_SF*) with two indexes of the wear and tear of the house (*Year_Built* and *Overall_Cond*) with one index noting the design of the house (*House_Style*).
+
+```{r default}
+domir(
+  Sale_Price ~ First_Flr_SF + Second_Flr_SF + Year_Built + Overall_Cond + House_Style,
+  \(fml) {
+    lm(fml, data = modeldata::ames) |>
+      performance::r2() |>
+      _[[1]]
+  }, 
+  .cdl = FALSE, .cpt = FALSE
+)
+```
+
+In the above analysis, all five value generating names/independent variables receive their own component of the $R^2$. It is also important to note that this dominance analysis involved the computation of $2^{5} = 32$ calls to the anonymous function that fit an `lm()` and extracted the $R^2$.
+
+There are several features of `domir()` that change this default behavior and produce a 'constrained dominance analysis' (Azen & Budescu, 2003) where a component of the dominance analysis is altered such that specific names are no longer compared to the other names in the same way.
+
+# High Priority Covariates
+
+One way in which a user can estimate a constrained dominance analysis is using the `.all` argument. This option changes the manner in which the formula names are parsed such that names put into the `.all` argument are given priority for being ascribed the value returned by the function.
+
+The process of increasing the priority of one or more names in the formula results in those increased priority names' value being captured in a separate sub-model with none of the other names from the formula. In this way, the high priority names are not adjusted for overlap with one another (if multiple names are included in `.all`) or other names in the formula not included in `.all`.
+
+Considering again the Ames housing example, we might not want a factor like the year the house was built to be 'in competition' with the other factors in the model as it wouldn't make sense to include in the model after any of the other factors conceptually for the research question. Thus, we are interested in evaluating what the other factors' dominance results are when giving the year the house was built high priority in the model. 
+
+```{r using-all}
+domir(
+  Sale_Price ~ First_Flr_SF + Second_Flr_SF + Year_Built + Overall_Cond + House_Style,
+  \(fml) {
+    lm(fml, data = modeldata::ames) |>
+      performance::r2() |>
+      _[[1]]
+  }, 
+  .all = ~ Year_Built,
+  .cdl = FALSE, .cpt = FALSE
+)
+```
+
+When used as a high-priority name, *Year_Built* is removed from the generation of all combinations of names when creating all sub-models which results in a total of $2^4 + 1 = 17$ sub-models estimated where the added 1 is the sub-model associated with *Year_Built* (i.e., the names in `.all`).
+
+When including high priority names in `.all`, the dominance analysis is constrained as these names are included in *all* other sub-models but the value associated with each of those sub-models is adjusted such that the value associated with the high priority names is subtracted from it. Note here that the $R^2$ value from the model `lm(Sale_Price ~ Year_Built, data = modeldata::ames)` is `r lm(Sale_Price ~ Year_Built, data = modeldata::ames) |> summary() |> _[["r.squared"]]` or the all subset value.
+
+The dominance statistics produced when using a high-priority name are also adjusted for the all subset value and, as can be seen with the **Standardized** result vector, no longer sum to 1 as a component of the overall value is ascribed to the all subset value. 
+
+The use of high priority names in `.all` then very literally 'gives priority' to these names by including them first in the model and not adjusting the value they obtain for any other names--but all other names' values are adjusted for the high-priority names' value.
+
+_more to come_
+
+<!-- # Changing the Defaults when Parsing the Name List -->
+
+<!-- Dominance analysis, and the Shapley value decomposition method that produces general dominance statistics, are methods that have a high computational load when implemented in their classic form. This is because dominance analysis will, by default, compute the values returned by all possible combinations of independent variable names from the name list. -->
+
+<!-- An effective way to reduce the computational load, when it is conceptually reasonable to do so, is to change the way in which independent variable names are parsed from the list -->
+
+<!-- as they require the computation of all possible combinations of the names from the list included and excluded from the -->
+
+<!-- The below is a toy example intended to illustrate how `domir` changes the way in which the name list from the `formula` is parsed. This example parses the focal formula `~ a + b + c + d + e` into components but changes their behavior using several of `domir`s features. Specifically, an adjustment is made for a non-0 returned value with no predictors, two of the names are grouped, and one of the names is included in all subsets. The function used is intended only to print the formula submitted to `.fct` in the console and returns a 1 for dominance computations. Those computations are returned invisibly and not reported as the focus of this function is to report on the name list subsets. -->
+
+<!-- ```{r examp} -->
+<!-- domir( -->
+<!--   ~ a + b + c + d + e, -->
+<!--   \(fml) { -->
+<!--     fml |> as.character() |> paste(collapse = " ") |> print() -->
+<!--     1 -->
+<!--   }, -->
+<!--   .set = list(~ a + d), -->
+<!--   .all = ~ e, -->
+<!--   .adj = TRUE -->
+<!-- ) |>  -->
+<!--   invisible() -->
+<!-- ``` -->
+
+<!-- The five names in the `formula` would have produced `r 2^5` different name list subsets if all the names were given equal priority in the subsets. Because *a* and *d* have been grouped into a set and *e* has been determined to be in all subsets, there are only `r 2^3` models---plus an additional one to adjust for the non-0 intercept-only model. -->
+
+<!-- # Points of note -->
+
+<!-- The first `formula` returned is the full formula including all of the names in the name list. It happens to be the case that this is the `formula` that is submitted to `.fct` to ensure that they will work together. -->
+
+<!-- The second `formula` (i.e., `~1`) reflects the `.adj = TRUE` argument that will adjust the returned value for a non-0 result given an intercept-only model. -->
+
+<!-- The third `formula` (i.e., `~e + 1`) reflects increased priority of *e*. By putting *e* in `.all`, you can see that it is included in all eight models except -->
+
+<!-- ... more later ... -->
+
+<!-- #  -->
+
+<!-- ```{r} -->
+<!-- domir( -->
+<!--   formula_list(x ~ a + b + c, y ~ d + e), -->
+<!--   \(fml) { -->
+<!--     c(fml[[1]], fml[[2]]) |> as.character() |> paste(collapse = " \\ ") |> print() -->
+<!--     1 -->
+<!--   }, -->
+<!--   .set = list(formula_list(x~a, y~d)), -->
+<!--   .all = formula_list(y~e), -->
+<!--   .adj = TRUE -->
+<!-- ) |>  -->
+<!--   invisible() -->
+<!-- ``` -->
+
 
 
 
