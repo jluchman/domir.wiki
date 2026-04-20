@@ -20,9 +20,9 @@ domir(
     lm(fml, data = modeldata::ames) |>
       performance::r2() |>
       _[[1]]
-  }, 
-  .cdl = FALSE, .cpt = FALSE
-)
+  }
+) |>
+  print(.cdl = FALSE, .cpt = FALSE)
 ```
 
 In the above analysis, all five value generating names/independent variables receive their own component of the $R^2$. It is also important to note that this dominance analysis involved the computation of $2^{5} = 32$ calls to the anonymous function that fit an `lm()` and extracted the $R^2$.
@@ -45,9 +45,9 @@ domir(
       performance::r2() |>
       _[[1]]
   }, 
-  .all = ~ Year_Built,
-  .cdl = FALSE, .cpt = FALSE
-)
+  .all = ~ Year_Built
+) |>
+  print(.cdl = FALSE, .cpt = FALSE)
 ```
 
 When used as a high-priority name, *Year_Built* is removed from the generation of all combinations of names when creating all sub-models which results in a total of $2^4 + 1 = 17$ sub-models estimated where the added 1 is the sub-model associated with *Year_Built* (i.e., the names in `.all`).
@@ -75,9 +75,9 @@ domir(
       _[[1]]
   }, 
   .set = 
-    list(size = ~ First_Flr_SF + Second_Flr_SF, condit = ~ Year_Built + Overall_Cond),
-  .cdl = FALSE, .cpt = FALSE
-)
+    list(size = ~ First_Flr_SF + Second_Flr_SF, condit = ~ Year_Built + Overall_Cond)
+) |>
+  print(.cdl = FALSE, .cpt = FALSE)
 ```
 
 When unionizing, the combinations of names needed to create all sub-models is the number of individual names and unions of names or $2^3 = 6$ sub-models. Combining names in this way then can substantially reduce the number of sub-models required to compute dominance statistics and make dominance designations.
@@ -86,7 +86,32 @@ Comparing these results to the first dominance analysis with no name unions, the
 
 The differences between these unionized and non-unionized results extend from how the equal prioritization given several of the variables affects the overall extent of overlap between names and name unions. The key point to note is that names placed into a union are not adjusted for overlap between one another. Ignoring overlap between names is more impactful when the names are more strongly correlated.
 
-*more to come*
+# Evaluating Within Unions/Groups
+
+In addition to constraining dominance analysis to give all members of a union or group the same priority, the `.wst` argument extends on the results of `.set` by allowing the members of each union to have equal priority when considered in the context of other unions or names, but to allow the members within each union to have different priority. The format of `.wst` is identical to `.set` in terms of the requirements for the setup of the argument.
+
+Evaluating names within a union differs from using the unions alone in that all members of other name unions must be present in sub-models that include subsets of names from the focal union. This results in there being adjustments for overlap between the names both within and between unions but the between union adjustments require all members or no members of other unions to be present when some, but not all, of the focal union are included in a sub-model.
+
+The Ames housing example with unions is revisited below adjusting the unions to evaluate results within a union.
+
+```{r using-wst}
+domir(
+  Sale_Price ~ First_Flr_SF + Second_Flr_SF + Year_Built + Overall_Cond + House_Style,
+  \(fml) {
+    lm(fml, data = modeldata::ames) |>
+      performance::r2() |>
+      _[[1]]
+  }, 
+  .wst = 
+    list(~ First_Flr_SF + Second_Flr_SF, ~ Year_Built + Overall_Cond)
+) |>
+  print(.cdl = FALSE, .cpt = FALSE)
+
+```
+
+When evaluating results within a union, the combinations of names needed to create all sub-models is the number of individual names and unions of names and all possible combinations of names within a union times the number of combinations of individual names (less two; when all or none are included) and unions of names not including the focal union or or $2^3 + 2^{2} \cdot (2^{2} - 2) + 2^{2} \cdot (2^{2} - 2) = 24$ sub-models. Hence, the number of sub-models extends directly on the number required for unions but is always less than the number of sub-models required without any unionization.
+
+The only difference between the results within a union and those using the unions is that the value ascribed to each union in the previous method is now divided divided into the union's value as ascribed to each name within the union. For instance, the value ascribed to the *size* union was 0.4565. One component in the results above, 0.3622, was ascribed to *First_Flr_SF* and the other component, 0.0943, was ascribed to *Second_Flr_SF*. Note that the sum of the values ascribed to the members of the *size* union sum to the value for the union (i.e., $0.3622 + 0.0943 = 0.4565$).
 
 <!-- # Changing the Defaults when Parsing the Name List -->
 
